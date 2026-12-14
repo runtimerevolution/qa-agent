@@ -270,6 +270,17 @@ def update_state(test_id, new_state):
     if test is None:
         click.echo(f"\n❌ Test case '{test_id}' not found.\n")
         return
+    
+
+    old_state = test["state"]
+    test["state"] = new_state
+
+    with open(TEST_CASES_PATH, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+    log_event("state_change", test_id, f"{old_state} → {new_state}")
+
+    click.echo(f"\n✅ TC '{test_id}' updated: {old_state} → {new_state}\n")
 
 # Command: add a new test case
 @cli.command()

@@ -1,7 +1,6 @@
 """Tests for reading test cases from CSV files."""
 
-from agent.importer import DEFAULT_COLUMNS, parse_csv
-
+from agent.importer import DEFAULT_COLUMNS, next_test_id, parse_csv, plan_import
 
 HEADER = "ID,Title,Test Step,Step Action,Step Expected,Area Path,Assigned To,State\n"
 
