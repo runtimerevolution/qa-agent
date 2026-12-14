@@ -5,6 +5,9 @@ from agent.doctor import run_doctor, ICONS, ERROR, WARNING
 from agent.ai_cache import make_key, get_cached_answer, save_answer, clear_cache
 from agent.importer import DEFAULT_COLUMNS, next_test_id, parse_csv, plan_import
 from agent.cycles import list_cycles, load_cycle, new_cycle, save_cycle, summarize
+from agent.cycles import (
+    CYCLE_ICONS, CYCLE_STATUSES, list_cycles, load_cycle, mark_result, new_cycle, save_cycle, summarize,
+)
 
 # Path to knowledge base
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -52,6 +55,17 @@ def get_import_columns(config):
 def normalize_name(name):
     """Names for suites and cycles: no extra spaces, lowercase, spaces and slashes become dashes."""
     return name.strip().lower().replace(" ", "-").replace("/", "-").replace("\\", "-")
+
+def find_cycle(name):
+    """Returns a cycle by its name. If it does not exist, explains it and returns None."""
+    cycle = load_cycle(CYCLES_DIR, name)
+
+    if cycle is None:
+        names = [c["name"] for c in list_cycles(CYCLES_DIR)]
+        available = ", ".join(names) if names else "none yet"
+        click.echo(f"\n❌ Cycle '{name}' not found. Available cycles: {available}\n")
+
+    return cycle
 
 def check_ai_enabled():
     """Returns True if the AI is turned on. If not, explains how to turn it on."""
@@ -864,7 +878,71 @@ def cycles():
             f"✅ {s['Passed']}  ❌ {s['Failed']}  ⛔ {s['Blocked']}  ⏳ {s['Not Run']}\n"
         )
 
-    
+@cli.command()
+@click.argument("name")
+@click.option("--status", "-s", type=click.Choice(CYCLE_STATUSES, case_sensitive=False),
+default=None, help="Show only the tests with this result")
+def cycle_show(name, status):
+    """Show the results of a test cycle. Ex: cycle-show release-2.3 --status Failed"""
+    name = normalize_name(name)
+    cycle = find_cycle(name)
+    if cycle is None:
+        return
+
+    s = summarize(cycle)
+    click.echo(f"\n🔄 {cycle['name']} — {cycle['description']}")
+    click.echo(f"   Created: {cycle['created']}")
+    click.echo(
+        f"   {s['tested']}/{s['total']} tested ({s['progress']}%)  "
+        f"✅ {s['Passed']}  ❌ {s['Failed']}  ⛔ {s['Blocked']}  ⏳ {s['Not Run']}\n"
+    )
+
+    results = [r for r in cycle["results"] if not status or r["status"] == status]
+
+    if not results:
+        click.echo(f"  No tests with the result '{status}'.\n")
+        return
+
+    for r in results:
+        click.echo(f"  {CYCLE_ICONS[r['status']]} {r['id']} | {r['title']}")
+        if r["note"]:
+            click.echo(f"       📝 {r['note']}")
+    click.echo("")
+
+@cli.command()
+@click.argument("name")
+@click.argument("test_id")
+@click.argument("status", type=click.Choice(CYCLE_STATUSES, case_sensitive=False))
+@click.option("--note", "-n", default="", help="Short note, for example why it failed or the bug number")
+def cycle_mark(name, test_id, status, note):
+    """Record the result of a test case in a cycle. Ex: cycle-mark release-2.3 TC-001 Failed -n 'Bug #123'"""
+    name = normalize_name(name)
+    cycle = find_cycle(name)
+    if cycle is None:
+        return
+
+    result = mark_result(cycle, test_id, status, note)
+    if result is None:
+        click.echo(f"\n❌ Test case '{test_id}' is not in cycle '{name}'.\n")
+        return
+
+    save_cycle(CYCLES_DIR, cycle)
+
+    if status != "Not Run":
+        with open(TEST_CASES_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        test = next((tc for tc in data["test_cases"] if tc["id"] == result["id"]), None)
+        if test is not None:
+            test["state"] = status
+            with open(TEST_CASES_PATH, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+
+    details = f"{name}: {status}" + (f" — {note}" if note else "")
+    log_event("cycle_result", result["id"], details)
+
+    click.echo(f"\n{CYCLE_ICONS[status]} {result['id']} marked as {status} in '{name}'.\n")
+
 # Command: search pull requests
 @cli.command()
 @click.option("--title", "-t", default=None, help="Search by title")

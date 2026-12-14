@@ -14,7 +14,7 @@ EXPECTED_COMMANDS = {
     "delete-test", "search", "stats", "run-test", "run-tests", "suites",
     "run-suite", "suite-save", "suite-delete", "roadmap", "history",
     "ask", "generate-test", "clear-cache", "doctor", "ask", "generate-test", "clear-cache", "doctor", "import-tests",
-    "cycle-create", "cycles",
+    "cycle-create", "cycles", "cycle-create", "cycles", "cycle-show", "cycle-mark",
 }
 
 

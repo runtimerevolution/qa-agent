@@ -7,6 +7,7 @@ from datetime import datetime
 import click
 
 CYCLE_STATUSES = ["Not Run", "Passed", "Failed", "Blocked"]
+CYCLE_ICONS = {"Not Run": "⏳", "Passed": "✅", "Failed": "❌", "Blocked": "⛔"}
 
 
 def cycle_path(cycles_dir, name):
@@ -74,3 +75,14 @@ def summarize(cycle):
     progress = round(tested / total * 100) if total else 0
 
     return {**counts, "total": total, "tested": tested, "progress": progress}
+
+def mark_result(cycle, test_id, status, note=""):
+    """Records the result of a test case in a cycle.
+    Returns the updated result, or None if the test case is not in the cycle."""
+    for result in cycle["results"]:
+        if result["id"].upper() == test_id.upper():
+            result["status"] = status
+            result["note"] = note
+            result["updated"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+            return result
+    return None
