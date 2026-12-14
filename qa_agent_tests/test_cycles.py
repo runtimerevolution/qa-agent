@@ -141,3 +141,46 @@ def test_cycle_show_filters_by_result(kb, runner):
     assert "TC-001" in result.output
     assert "Bug #123" in result.output
     assert "TC-002" not in result.output
+
+# --- cycle-run ---
+
+def test_cycle_run_runs_only_automated_tests_not_run_yet(kb, runner):
+    runner.invoke(cli, ["cycle-create", "release"], input="y\n")
+    result = runner.invoke(cli, ["cycle-run", "release", "--simulate"], input="y\n")
+
+    results = {r["id"]: r for r in read_cycle(kb, "release")["results"]}
+
+    assert result.exit_code == 0
+    assert "Manual tests" in result.output
+    assert results["TC-001"]["status"] == "Passed"
+    assert results["TC-001"]["note"] == "Simulated run"
+    assert results["TC-002"]["status"] == "Not Run"
+    assert read_state(kb, "TC-001") == "Passed"
+
+
+def test_cycle_run_does_not_replace_results_by_default(kb, runner):
+    runner.invoke(cli, ["cycle-create", "release", "--id", "TC-001"], input="y\n")
+    runner.invoke(cli, ["cycle-mark", "release", "TC-001", "Failed", "-n", "Bug #123"])
+
+    result = runner.invoke(cli, ["cycle-run", "release", "--simulate"], input="y\n")
+
+    assert "No tests with the result 'Not Run'" in result.output
+    assert read_cycle(kb, "release")["results"][0]["status"] == "Failed"
+
+
+def test_cycle_run_can_run_the_failed_tests_again(kb, runner):
+    runner.invoke(cli, ["cycle-create", "release", "--id", "TC-001"], input="y\n")
+    runner.invoke(cli, ["cycle-mark", "release", "TC-001", "Failed", "-n", "Bug #123"])
+
+    runner.invoke(cli, ["cycle-run", "release", "--status", "Failed", "--simulate"], input="y\n")
+    cycle_result = read_cycle(kb, "release")["results"][0]
+
+    assert cycle_result["status"] == "Passed"
+    assert cycle_result["note"] == "Simulated run"
+
+
+def test_cycle_run_cancelled_changes_nothing(kb, runner):
+    runner.invoke(cli, ["cycle-create", "release", "--id", "TC-001"], input="y\n")
+    runner.invoke(cli, ["cycle-run", "release", "--simulate"], input="n\n")
+
+    assert read_cycle(kb, "release")["results"][0]["status"] == "Not Run"

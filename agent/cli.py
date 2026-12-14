@@ -943,6 +943,69 @@ def cycle_mark(name, test_id, status, note):
 
     click.echo(f"\n{CYCLE_ICONS[status]} {result['id']} marked as {status} in '{name}'.\n")
 
+@cli.command()
+@click.argument("name")
+@click.option("--status", "-s", type=click.Choice(CYCLE_STATUSES, case_sensitive=False),
+              default="Not Run", show_default=True,
+              help="Run the automated tests that have this result in the cycle")
+@click.option("--simulate", is_flag=True, default=False, help="Simulate test runs without browser")
+def cycle_run(name, status, simulate):
+    """Run the automated tests of a cycle and record the results. Ex: cycle-run release-2.3"""
+    name = normalize_name(name)
+    cycle = find_cycle(name)
+    if cycle is None:
+        return
+
+    with open(TEST_CASES_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    test_cases = {tc["id"]: tc for tc in data["test_cases"]}
+
+    candidates = [r for r in cycle["results"] if r["status"] == status]
+    if not candidates:
+        click.echo(f"\n✅ No tests with the result '{status}' in cycle '{name}'.\n")
+        return
+
+    to_run = [r for r in candidates if test_cases.get(r["id"], {}).get("playwright_file")]
+    manual = [r for r in candidates if r not in to_run]
+
+    click.echo(f"\n🎭 Automated tests to run ({len(to_run)}):\n")
+    for r in to_run:
+        click.echo(f"  {r['id']} | {r['title']}")
+
+    if manual:
+        click.echo(f"\n✋ Manual tests, record their results with cycle-mark ({len(manual)}):\n")
+        for r in manual:
+            click.echo(f"  {r['id']} | {r['title']}")
+
+    if not to_run:
+        click.echo("\n❌ None of these tests is automated.\n")
+        return
+
+    if not click.confirm("\n   Run these tests?", default=True):
+        click.echo("\n❌ Test run cancelled.\n")
+        return
+
+    note = "Simulated run" if simulate else "Automated run"
+
+    for number, r in enumerate(to_run, start=1):
+        tc = test_cases[r["id"]]
+        click.echo(f"\n[{number}/{len(to_run)}] 🎭 {tc['id']} — {tc['title']}\n")
+        new_state = execute_test(tc, simulate)
+        mark_result(cycle, tc["id"], new_state, note)
+        tc["state"] = new_state
+        log_event("cycle_result", tc["id"], f"{name}: {new_state} — {note}")
+
+    save_cycle(CYCLES_DIR, cycle)
+
+    with open(TEST_CASES_PATH, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+    s = summarize(cycle)
+    click.echo(
+        f"\n📊 Cycle '{name}': {s['tested']}/{s['total']} tested ({s['progress']}%)  "
+        f"✅ {s['Passed']}  ❌ {s['Failed']}  ⛔ {s['Blocked']}  ⏳ {s['Not Run']}\n"
+    )
+
 # Command: search pull requests
 @cli.command()
 @click.option("--title", "-t", default=None, help="Search by title")
