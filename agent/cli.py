@@ -861,9 +861,26 @@ def cycle_create(name, description, suite, ids, area, keyword):
 
 
 @cli.command()
-def cycles():
+@click.option("--json", "as_json", is_flag=True, help="Show the cycles as JSON (used by the menu)")
+def cycles(as_json):
     """List the test cycles and their progress."""
     all_cycles = list_cycles(CYCLES_DIR)
+
+    if as_json:
+        output = []
+        for cycle in all_cycles:
+            s = summarize(cycle)
+            output.append({
+                "name": cycle["name"],
+                "description": cycle["description"],
+                "progress": f"{s['tested']}/{s['total']} tested ({s['progress']}%)",
+                "results": [
+                    {"id": r["id"], "title": r["title"], "status": r["status"], "icon": CYCLE_ICONS[r["status"]]}
+                    for r in cycle["results"]
+                ],
+            })
+        click.echo(json.dumps(output))
+        return
 
     if not all_cycles:
         click.echo("\n🔄 No test cycles yet.\n")

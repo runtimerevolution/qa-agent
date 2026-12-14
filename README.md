@@ -161,6 +161,7 @@ Navigate with the **arrow keys** and press **Enter** to select an option.
 | Menu | Options |
 |------|---------|
 | 📋 **Test Cases** | View, search, create, import from CSV, generate with AI, update, assign, run one Playwright test, run multiple tests, test suites, delete, stats, export history |
+| 🔄 **Test Cycles** | View, create, show, record results one by one, run the automated tests |
 | 🗺️ **Roadmap** | View, add item, move item, mark as completed, remove item |
 | 📜 **History** | View history, export history |
 | 🤖 **Ask AI** | Ask a question, ask again (ignoring saved answers), clear saved answers |
@@ -300,6 +301,40 @@ A suite is a named group of tests that you define once and run whenever you need
 Suites are shared with the whole team through Git, so everyone runs the same tests.
 
 In the menu: **📋 Test Cases → 📦 Test Suites**. To edit a suite, choose **➕ Create or Edit a Suite** and type its name: its tests appear already selected.
+
+### 🔄 Test Cycles
+
+A test cycle is the "test sheet" of a release: the list of test cases to test, with the result of each one **in that release**. It answers questions like "how much have we tested?", "what failed?" and "can we release?".
+
+| Command | What it does |
+|---------|--------------|
+| `cycles` | Lists the cycles and their progress |
+| `cycle-create "Release 2.3" --suite smoke -d "Description"` | Creates a cycle. Choose the tests with `--suite`, `--id`, `--area` or `--keyword`. Without any, it includes all test cases |
+| `cycle-show release-2.3` | Shows the result of each test case. Add `--status Failed` to see only one result |
+| `cycle-mark release-2.3 TC-001 Failed -n "Bug #123"` | Records the result of a test case, with an optional note |
+| `cycle-run release-2.3` | Runs the automated tests that were not run yet, and records their results. Add `--status Failed` to run the failed ones again, and `--simulate` for demo mode |
+
+Results: ⏳ `Not Run` · ✅ `Passed` · ❌ `Failed` · ⛔ `Blocked`
+
+In the menu: **🔄 Test Cycles**. To record the results of a manual testing session, choose **✏️ Record Results**: pick a test, its result and a note, and repeat until you choose **✅ Done**.
+
+**Good to know**
+
+- Each cycle keeps its own results. The same test case can pass in one release and fail in another, and both cycles keep their history.
+- Recording a result also updates the state of the test case, so it always shows the latest result. `Not Run` is the exception: it only changes the cycle.
+- Recording a new result replaces the note. All results and notes are kept in the history.
+- `cycle-run` never replaces a result recorded by someone else, unless you ask for it with `--status`.
+- Results from `cycle-run` get the note "Automated run", or **"Simulated run"** in demo mode, so simulated results are never mistaken for real ones.
+- An existing cycle is never replaced: creating a cycle with a name that already exists is refused.
+
+**Technical notes**
+
+- Each cycle is stored in its own file in `knowledge_base/cycles/` (for example `release-2.3.json`), tracked by Git. Separate files mean fewer Git conflicts when several people work on different cycles.
+- Each cycle also keeps the title of every test case, so it still makes sense if a test case is renamed or deleted later.
+- Cycle names follow the same rules as suite names (`normalize_name()`), and slashes also become dashes, since the name is used as a file name.
+- The logic lives in `agent/cycles.py` (`new_cycle`, `mark_result`, `summarize`...), and none of it changes files except `save_cycle()`, so it is easy to test.
+- `cycle-run` reuses `execute_test()`, and records each result with `mark_result()`.
+- `cycles --json` returns the progress and the icon of each result already calculated, so the menu does not need to repeat that logic.
 
 **Technical notes**
 
@@ -497,7 +532,8 @@ qa-agent/
 │   ├── menu.py                    ← interactive menu
 │   ├── doctor.py                  ← installation checks
 │   ├── ai_cache.py                ← saved AI answers
-│   └── importer.py                ← reads test cases from CSV files
+│   ├── importer.py                ← reads test cases from CSV files
+│   └── cycles.py                  ← test cycles and their results
 ├── knowledge_base/
 │   ├── test_cases/
 │   │   └── test_cases.json        ← test cases database
@@ -507,6 +543,7 @@ qa-agent/
 │   │   └── guidelines.md          ← QA best practices
 │   ├── suites/
 │   │   └── suites.json            ← saved test suites (shared with the team)
+│   ├── cycles/                    ← one file per test cycle (shared with the team)
 │   ├── history.json               ← change history (internal use)
 │   ├── history.md                 ← exported change history
 │   └── test_cases_history.md      ← exported test cases list
@@ -515,6 +552,7 @@ qa-agent/
 │   ├── test_filters.py            ← tests for the test case filters
 │   ├── test_commands.py           ← tests for the CLI commands
 │   ├── test_importer.py           ← tests for the CSV import
+│   ├── test_cycles.py             ← tests for the test cycles
 │   └── test_smoke.py              ← checks that the CLI, every command and the menu start
 ├── tests/                         ← Playwright test files of the project being tested
 ├── config.example.json            ← configuration template
@@ -580,6 +618,9 @@ Add `-v` to see the name of each test.
 ---
 
 ## Changelog
+- **(2026-12-14)**
+  - Test cycles: `cycles`, `cycle-create`, `cycle-show`, `cycle-mark` and `cycle-run`
+  - New **🔄 Test Cycles** menu, with a quick way to record results one by one
 - **(2026-11-25)**
   - Import test cases from CSV files: `import-tests`, and **📥 Import Test Cases** in the menu
   - Fixed: `list-tests` crashed when run without `--json`

@@ -184,3 +184,12 @@ def test_cycle_run_cancelled_changes_nothing(kb, runner):
     runner.invoke(cli, ["cycle-run", "release", "--simulate"], input="n\n")
 
     assert read_cycle(kb, "release")["results"][0]["status"] == "Not Run"
+
+def test_cycles_json_has_progress_and_icons(kb, runner):
+    runner.invoke(cli, ["cycle-create", "release", "--id", "TC-001"], input="y\n")
+
+    data = json.loads(runner.invoke(cli, ["cycles", "--json"]).output)
+
+    assert data[0]["name"] == "release"
+    assert data[0]["progress"] == "0/1 tested (0%)"
+    assert data[0]["results"][0]["icon"] == "⏳"
