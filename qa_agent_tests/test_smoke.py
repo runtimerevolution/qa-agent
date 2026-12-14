@@ -13,7 +13,8 @@ EXPECTED_COMMANDS = {
     "list-tests", "show", "add-test", "update-test", "update-state", "assign",
     "delete-test", "search", "stats", "run-test", "run-tests", "suites",
     "run-suite", "suite-save", "suite-delete", "roadmap", "history",
-    "ask", "generate-test", "clear-cache", "doctor",
+    "ask", "generate-test", "clear-cache", "doctor", "ask", "generate-test", "clear-cache", "doctor", "import-tests",
+    "cycle-create", "cycles",
 }
 
 

@@ -4,12 +4,14 @@ import os
 from agent.doctor import run_doctor, ICONS, ERROR, WARNING
 from agent.ai_cache import make_key, get_cached_answer, save_answer, clear_cache
 from agent.importer import DEFAULT_COLUMNS, next_test_id, parse_csv, plan_import
+from agent.cycles import list_cycles, load_cycle, new_cycle, save_cycle, summarize
 
 # Path to knowledge base
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEST_CASES_PATH = os.path.join(BASE_DIR, "knowledge_base", "test_cases", "test_cases.json")
 HISTORY_PATH = os.path.join(BASE_DIR, "knowledge_base", "history.json")
 SUITES_PATH = os.path.join(BASE_DIR, "knowledge_base", "suites", "suites.json")
+CYCLES_DIR = os.path.join(BASE_DIR, "knowledge_base", "cycles")
 VALID_STATES = ["Active", "Passed", "Failed", "Blocked", "In Progress"]
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 CACHE_PATH = os.path.join(os.path.dirname(CONFIG_PATH), ".ai_cache.json")
@@ -46,6 +48,10 @@ def get_ai_settings(config):
 def get_import_columns(config):
     """Returns the CSV column names to import, with any changes from config.json."""
     return {**DEFAULT_COLUMNS, **config.get("import_columns", {})}
+
+def normalize_name(name):
+    """Names for suites and cycles: no extra spaces, lowercase, spaces and slashes become dashes."""
+    return name.strip().lower().replace(" ", "-").replace("/", "-").replace("\\", "-")
 
 def check_ai_enabled():
     """Returns True if the AI is turned on. If not, explains how to turn it on."""
@@ -710,7 +716,7 @@ def suites(as_json):
 @click.pass_context
 def run_suite(ctx, name, simulate):
     """Run all the tests in a saved suite. Ex: run-suite smoke"""
-    name = name.lower()
+    name = normalize_name(name)
     saved = load_suites()
 
     if name not in saved:
@@ -734,7 +740,7 @@ def run_suite(ctx, name, simulate):
 @click.option("--description", "-d", default="", help="Short description of the suite")
 def suite_save(name, ids, description):
     """Create or replace a test suite. Ex: suite-save smoke --id TC-001 --id TC-002"""
-    name = name.strip().lower().replace(" ", "-")
+    name = normalize_name(name)
 
     with open(TEST_CASES_PATH, "r", encoding="utf-8") as f:
         data = json.load(f)
@@ -769,7 +775,7 @@ def suite_save(name, ids, description):
 @click.argument("name")
 def suite_delete(name):
     """Delete a saved test suite. Ex: suite-delete smoke"""
-    name = name.strip().lower().replace(" ", "-")
+    name = normalize_name(name)
     saved = load_suites()
 
     if name not in saved:
@@ -789,7 +795,76 @@ def suite_delete(name):
     save_suites(saved)
 
     click.echo(f"\n✅ Suite '{name}' deleted.\n")
- 
+
+@cli.command()
+@click.argument("name")
+@click.option("--description", "-d", default="", help="Short description, for example the release")
+@click.option("--suite", default=None, help="Include the tests of a saved suite")
+@click.option("--id", "ids", multiple=True, help="Include a specific test case (can be repeated)")
+@click.option("--area", "-ar", default=None, help="Include the tests from an area")
+@click.option("--keyword", "-k", default=None, help="Include the tests matching a keyword")
+def cycle_create(name, description, suite, ids, area, keyword):
+    """Create a test cycle, for example for a release. Ex: cycle-create release-2.3 --suite smoke"""
+    name = normalize_name(name)
+
+    if load_cycle(CYCLES_DIR, name) is not None:
+        click.echo(f"\n❌ Cycle '{name}' already exists. Choose another name.\n")
+        return
+
+    if suite:
+        suite_name = normalize_name(suite)
+        saved = load_suites()
+        if suite_name not in saved:
+            available = ", ".join(saved) if saved else "none yet"
+            click.echo(f"\n❌ Suite '{suite_name}' not found. Available suites: {available}\n")
+            return
+        ids = tuple(ids) + tuple(saved[suite_name].get("test_ids", []))
+
+    with open(TEST_CASES_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    selected = filter_test_cases(data["test_cases"], keyword=keyword, area=area, ids=ids)
+
+    if not selected:
+        click.echo("\n❌ No test cases found with these filters.\n")
+        return
+
+    click.echo(f"\n🔄 Cycle '{name}' will include {len(selected)} test case(s):\n")
+    for tc in selected:
+        click.echo(f"  {tc['id']} | {tc['title']}")
+
+    if any([suite, ids, area, keyword]):
+        confirm = click.confirm("\n   Create this cycle?", default=True)
+    else:
+        confirm = click.confirm("\n   No filters given. Include ALL test cases?", default=True)
+
+    if not confirm:
+        click.echo("\n❌ Cycle not created.\n")
+        return
+
+    save_cycle(CYCLES_DIR, new_cycle(name, selected, description))
+    click.echo(f"\n✅ Cycle '{name}' created with {len(selected)} test case(s).\n")
+
+
+@cli.command()
+def cycles():
+    """List the test cycles and their progress."""
+    all_cycles = list_cycles(CYCLES_DIR)
+
+    if not all_cycles:
+        click.echo("\n🔄 No test cycles yet.\n")
+        return
+
+    click.echo("\n🔄 Test cycles:\n")
+    for cycle in all_cycles:
+        s = summarize(cycle)
+        click.echo(f"  {cycle['name']} — {cycle['description']}")
+        click.echo(
+            f"     {s['tested']}/{s['total']} tested ({s['progress']}%)  "
+            f"✅ {s['Passed']}  ❌ {s['Failed']}  ⛔ {s['Blocked']}  ⏳ {s['Not Run']}\n"
+        )
+
+    
 # Command: search pull requests
 @cli.command()
 @click.option("--title", "-t", default=None, help="Search by title")
