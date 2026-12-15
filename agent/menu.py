@@ -313,7 +313,7 @@ def suites_menu():
                         value=suite_name
                     )
                     for suite_name, suite in suites.items()
-                ] + [questionary.Choice(title="⬅️  Back", value=None)]
+                ] + [questionary.Choice(title="⬅️  Back", value=False)]
             ).ask()
 
             if not name:
@@ -693,6 +693,187 @@ def roadmap_menu():
         elif choice == "⬅️  Back":
             break
 
+def choose_cycle(message="Select a cycle:"):
+    """Asks the user to pick a test cycle. Returns the cycle, or None."""
+    cycles = get_command_json(["cycles", "--json"])
+
+    if cycles is None:
+        print("\n❌ Could not load the cycles. Run 'cycles' in the terminal to see the error.\n")
+        wait_for_menu()
+        return None
+
+    if not cycles:
+        print("\n🔄 No test cycles yet. Create one first.\n")
+        wait_for_menu()
+        return None
+
+    return questionary.select(
+        message,
+        choices=[
+            questionary.Choice(title=f"{c['name']} — {c['progress']}", value=c)
+            for c in cycles
+        ] + [questionary.Choice(title="⬅️  Back", value=False)]
+    ).ask()
+
+
+def create_cycle_flow():
+    """Asks for the name, description and tests of a new cycle, and creates it."""
+    name = questionary.text("Cycle name (e.g. Release 2.3):").ask()
+    if not name:
+        return
+
+    description = questionary.text("Description (optional):").ask()
+    if description is None:
+        return
+
+    source = questionary.select(
+        "Which tests should the cycle include?",
+        choices=["📦 From a suite", "☑️  Choose from a list", "🌐 All test cases", "⬅️  Back"]
+    ).ask()
+
+    command = ["cycle-create", name, "--description", description]
+
+    if source == "📦 From a suite":
+        suites = get_command_json(["suites", "--json"]) or {}
+        if not suites:
+            print("\n📦 No suites saved yet.\n")
+            wait_for_menu()
+            return
+
+        suite = questionary.select(
+            "Select a suite:",
+            choices=list(suites) + [questionary.Choice(title="⬅️  Back", value=False)]
+        ).ask()
+        if not suite:
+            return
+        command += ["--suite", suite]
+
+    elif source == "☑️  Choose from a list":
+        test_cases = get_test_cases()
+        if not test_cases:
+            print("\n❌ Could not load the test cases.\n")
+            wait_for_menu()
+            return
+
+        selected = questionary.checkbox(
+            "Select the tests for this cycle (Space to select, Enter to confirm):",
+            choices=[
+                questionary.Choice(title=f"{tc['id']} | {tc['title']}", value=tc["id"])
+                for tc in test_cases
+            ]
+        ).ask()
+        if not selected:
+            return
+        for test_id in selected:
+            command += ["--id", test_id]
+
+    elif source != "🌐 All test cases":
+        return
+
+    run_command(command)
+    wait_for_menu()
+
+
+def record_results_flow(name):
+    """Lets the user record results in a cycle, one test at a time, until they choose Done."""
+    while True:
+        clear_screen()
+        cycles = get_command_json(["cycles", "--json"]) or []
+        cycle = next((c for c in cycles if c["name"] == name), None)
+
+        if cycle is None:
+            print("\n❌ Could not load the cycle.\n")
+            wait_for_menu()
+            return
+
+        print(f"\n✏️  Recording results in '{name}' — {cycle['progress']}\n")
+
+        test_id = questionary.select(
+            "Select a test:",
+            choices=[
+                questionary.Choice(title=f"{r['icon']} {r['id']} | {r['title']}", value=r["id"])
+                for r in cycle["results"]
+            ] + [questionary.Choice(title="✅ Done", value=False)]
+        ).ask()
+        if not test_id:
+            return
+
+        # Same results as CYCLE_STATUSES in agent/cycles.py.
+        status = questionary.select(
+            "Result:",
+            choices=["Passed", "Failed", "Blocked", "Not Run", "⬅️  Back"]
+        ).ask()
+        if status in (None, "⬅️  Back"):
+            continue
+
+        note = questionary.text("Note (optional, e.g. the bug number):").ask()
+        if note is None:
+            continue
+
+        run_command(["cycle-mark", name, test_id, status, "--note", note])
+
+
+def cycles_menu():
+    """Submenu for test cycles."""
+    while True:
+        clear_screen()
+        print("\n🔄 Test Cycles\n")
+
+        choice = questionary.select(
+            "What would you like to do?",
+            choices=[
+                "👁️  View Cycles",
+                "➕ Create a Cycle",
+                "📋 Show a Cycle",
+                "✏️  Record Results",
+                "▶️  Run Automated Tests",
+                "⬅️  Back"
+            ]
+        ).ask()
+
+        if choice == "👁️  View Cycles":
+            run_command(["cycles"])
+            wait_for_menu()
+
+        elif choice == "➕ Create a Cycle":
+            create_cycle_flow()
+
+        elif choice == "📋 Show a Cycle":
+            cycle = choose_cycle()
+            if cycle:
+                run_command(["cycle-show", cycle["name"]])
+                wait_for_menu()
+
+        elif choice == "✏️  Record Results":
+            cycle = choose_cycle()
+            if cycle:
+                record_results_flow(cycle["name"])
+
+        elif choice == "▶️  Run Automated Tests":
+            cycle = choose_cycle()
+            if not cycle:
+                continue
+
+            mode = questionary.select(
+                "Run mode:",
+                choices=[
+                    "🌐 Real (requires Playwright installed)",
+                    "🎭 Simulate (demo mode)"
+                ]
+            ).ask()
+            if mode is None:
+                continue
+
+            command = ["cycle-run", cycle["name"]]
+            if mode == "🎭 Simulate (demo mode)":
+                command.append("--simulate")
+
+            run_command(command)
+            wait_for_menu()
+
+        else:
+            break
+
 def main():
     while True:
         clear_screen()
@@ -702,6 +883,7 @@ def main():
             "What would you like to do?",
             choices=[
                 "📋 Test Cases",
+                "🔄 Test Cycles",
                 "🗺️  Roadmap",
                 "📜 History",
                 "🤖 Ask AI",
@@ -713,6 +895,9 @@ def main():
 
         if choice == "📋 Test Cases":
             test_cases_menu()
+
+        elif choice == "🔄 Test Cycles":
+            cycles_menu()
 
         elif choice == "🗺️  Roadmap":
             roadmap_menu()

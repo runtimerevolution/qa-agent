@@ -48,6 +48,7 @@ def kb(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_module, "SUITES_PATH", str(tmp_path / "suites.json"))
     monkeypatch.setattr(cli_module, "CONFIG_PATH", str(tmp_path / "config.json"))
     monkeypatch.setattr(cli_module, "CACHE_PATH", str(tmp_path / ".ai_cache.json"))
+    monkeypatch.setattr(cli_module, "CYCLES_DIR", str(tmp_path / "cycles"))
 
     # The simulate mode waits half a second per step. Tests don't need to wait.
     monkeypatch.setattr(time, "sleep", lambda seconds: None)
