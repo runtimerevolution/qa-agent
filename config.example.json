@@ -19,6 +19,7 @@
     "state": "State",
     "step_action": "Step Action",
     "step_expected": "Step Expected",
-    "reports_dir": "reports"
+    "reports_dir": "reports",
+    "report_format": "html"
   }
 }
