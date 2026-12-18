@@ -8,6 +8,9 @@ from agent.cycles import list_cycles, load_cycle, new_cycle, save_cycle, summari
 from agent.cycles import (
     CYCLE_ICONS, CYCLE_STATUSES, list_cycles, load_cycle, mark_result, new_cycle, save_cycle, summarize,
 )
+from datetime import datetime
+from agent.reports import build_markdown_report
+from agent.reports import build_html_report, build_markdown_report
 
 # Path to knowledge base
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,7 +29,9 @@ def load_config():
         "ai_cache_enabled": True,
         "ai_provider": "ollama",
         "ai_models": {"ollama": "llama3.2"},
-    } 
+        "reports_dir": "reports",
+        "report_format": "html",
+    }
     if not os.path.exists(CONFIG_PATH):
         return defaults
 
@@ -1022,6 +1027,46 @@ def cycle_run(name, status, simulate):
         f"\n📊 Cycle '{name}': {s['tested']}/{s['total']} tested ({s['progress']}%)  "
         f"✅ {s['Passed']}  ❌ {s['Failed']}  ⛔ {s['Blocked']}  ⏳ {s['Not Run']}\n"
     )
+
+REPORT_BUILDERS = {"html": build_html_report, "md": build_markdown_report}
+
+
+@cli.command()
+@click.argument("name")
+@click.option("--format", "report_format", type=click.Choice(list(REPORT_BUILDERS), case_sensitive=False),
+              default=None, help="Report format: html or md (default: report_format in config.json)")
+@click.option("--output-dir", "-o", default=None,
+              help="Folder for the report (default: reports_dir in config.json)")
+@click.option("--open", "open_report", is_flag=True, help="Open the report after creating it")
+def cycle_report(name, report_format, output_dir, open_report):
+    """Create a report of a test cycle, ready to share. Ex: cycle-report release-2.3 --open"""
+    name = normalize_name(name)
+    cycle = find_cycle(name)
+    if cycle is None:
+        return
+
+    config = load_config()
+    report_format = (report_format or config.get("report_format", "html")).lower()
+    build_report = REPORT_BUILDERS.get(report_format)
+
+    if build_report is None:
+        click.echo(f"\n❌ Unknown report_format '{report_format}' in config.json. Use: html or md.\n")
+        return
+
+    reports_dir = output_dir or os.path.join(BASE_DIR, config.get("reports_dir", "reports"))
+    os.makedirs(reports_dir, exist_ok=True)
+
+    generated_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+    report = build_report(cycle, config.get("project", ""), generated_at)
+
+    path = os.path.join(reports_dir, f"{name}.{report_format}")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(report)
+
+    click.echo(f"\n📄 Report created: {path}\n")
+
+    if open_report:
+        click.launch(path)
 
 # Command: search pull requests
 @cli.command()

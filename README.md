@@ -112,6 +112,8 @@ The file `config.example.json` is the template: copy it to create your own.
 | `ai_cache_enabled` | Saves AI answers to reuse them (see [Saved answers](#saved-answers-cache)) | `true` |
 | `ai_provider` | Which AI provider to use | `"ollama"` |
 | `ai_models` | The model to use for each provider | see below |
+| `reports_dir` | Folder where reports are saved. A name is inside the project; a full path can be anywhere | `"reports"` |
+| `report_format` | Default report format: `html` or `md` | `"html"` |
 | `import_columns` | Column names used by `import-tests` (only the ones you change are needed) | see below |
 
 Example of the AI section:
@@ -161,7 +163,7 @@ Navigate with the **arrow keys** and press **Enter** to select an option.
 | Menu | Options |
 |------|---------|
 | 📋 **Test Cases** | View, search, create, import from CSV, generate with AI, update, assign, run one Playwright test, run multiple tests, test suites, delete, stats, export history |
-| 🔄 **Test Cycles** | View, create, show, record results one by one, run the automated tests |
+| 🔄 **Test Cycles** | View, create, show, record results one by one, run the automated tests, create a report |
 | 🗺️ **Roadmap** | View, add item, move item, mark as completed, remove item |
 | 📜 **History** | View history, export history |
 | 🤖 **Ask AI** | Ask a question, ask again (ignoring saved answers), clear saved answers |
@@ -313,6 +315,7 @@ A test cycle is the "test sheet" of a release: the list of test cases to test, w
 | `cycle-show release-2.3` | Shows the result of each test case. Add `--status Failed` to see only one result |
 | `cycle-mark release-2.3 TC-001 Failed -n "Bug #123"` | Records the result of a test case, with an optional note |
 | `cycle-run release-2.3` | Runs the automated tests that were not run yet, and records their results. Add `--status Failed` to run the failed ones again, and `--simulate` for demo mode |
+| `cycle-report release-2.3 --open` | Creates a report of the cycle, ready to share (see below) |
 
 Results: ⏳ `Not Run` · ✅ `Passed` · ❌ `Failed` · ⛔ `Blocked`
 
@@ -326,6 +329,26 @@ In the menu: **🔄 Test Cycles**. To record the results of a manual testing ses
 - `cycle-run` never replaces a result recorded by someone else, unless you ask for it with `--status`.
 - Results from `cycle-run` get the note "Automated run", or **"Simulated run"** in demo mode, so simulated results are never mistaken for real ones.
 - An existing cycle is never replaced: creating a cycle with a name that already exists is refused.
+
+#### Reports
+
+A report turns a cycle into a document ready to send to managers, developers or clients. It shows, in this order:
+
+1. **A verdict in one line:** ❌ Issues found, ⏳ Testing in progress or ✅ All tests passed
+2. **The number of tests** for each result, and a progress bar
+3. **The failed and blocked tests**, with their notes
+4. **All the results**, with notes and dates
+
+```bash
+python -m agent.cli cycle-report release-2.3 --open
+```
+
+In the menu: **🔄 Test Cycles → 📄 Create a Report**.
+
+- **HTML** (the default) opens in any browser, and can be sent by email as a single file. To get a PDF, open it in the browser and print it (**Cmd + P** → **Save as PDF**).
+- **Markdown** (`--format md`) is plain text, and looks formatted on GitHub and in VS Code.
+- Reports are saved in the `reports/` folder, which is **not** in Git: a report is a snapshot of a cycle, and you can create a new one at any time. To save it somewhere else, use `--output-dir`, or change `reports_dir` in `config.json`.
+- Results from simulated runs keep the note "Simulated run" in the report, so they are never mistaken for real results.
 
 **Technical notes**
 
@@ -344,6 +367,10 @@ In the menu: **🔄 Test Cycles**. To record the results of a manual testing ses
 - `run-suite` reads the suite and calls `run-tests --id ...`, so it gets the same list, confirmation, skipped tests and summary.
 - If `suites.json` has a formatting error, the commands stop with an error instead of ignoring it, so existing suites are never overwritten by mistake.
 - `suites --json` returns the suites as JSON, used by the menu.
+- Reports are built in `agent/reports.py`, by `build_markdown_report()` and `build_html_report()`. Both only return text, and receive the generation date, so they are easy to test.
+- The HTML report is a single file, with the CSS inside it. All the text that comes from the cycle or the config is escaped with `html.escape`, so titles and notes with `<` or `>` are shown as text.
+- The verdict is decided in one place, `verdict_kind()`, and used by both formats.
+- `REPORT_BUILDERS` links each format to its function. Adding a new format only needs a new function and a new line in that dictionary.
 
 **Running multiple tests**
 
@@ -533,7 +560,8 @@ qa-agent/
 │   ├── doctor.py                  ← installation checks
 │   ├── ai_cache.py                ← saved AI answers
 │   ├── importer.py                ← reads test cases from CSV files
-│   └── cycles.py                  ← test cycles and their results
+│   ├── cycles.py                  ← test cycles and their results
+│   └── reports.py                 ← reports of test cycles (HTML and Markdown)
 ├── knowledge_base/
 │   ├── test_cases/
 │   │   └── test_cases.json        ← test cases database
@@ -553,7 +581,9 @@ qa-agent/
 │   ├── test_commands.py           ← tests for the CLI commands
 │   ├── test_importer.py           ← tests for the CSV import
 │   ├── test_cycles.py             ← tests for the test cycles
+│   ├── test_reports.py            ← tests for the cycle reports
 │   └── test_smoke.py              ← checks that the CLI, every command and the menu start
+├── reports/                       ← created reports (personal, not in Git)
 ├── tests/                         ← Playwright test files of the project being tested
 ├── config.example.json            ← configuration template
 ├── config.json                    ← your configuration (personal, not in Git)
@@ -618,6 +648,8 @@ Add `-v` to see the name of each test.
 ---
 
 ## Changelog
+- **(2026-12-16)**
+  - Reports of test cycles, in HTML and Markdown: `cycle-report`, and **📄 Create a Report** in the menu
 - **(2026-12-14)**
   - Test cycles: `cycles`, `cycle-create`, `cycle-show`, `cycle-mark` and `cycle-run`
   - New **🔄 Test Cycles** menu, with a quick way to record results one by one
