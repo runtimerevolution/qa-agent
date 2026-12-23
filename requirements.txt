@@ -2,3 +2,4 @@
 # Install with: pip install -r requirements.txt
 click>=8.1
 questionary>=2.0
+openpyxl>=3.1

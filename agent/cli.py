@@ -3,7 +3,7 @@ import json
 import os
 from agent.doctor import run_doctor, ICONS, ERROR, WARNING
 from agent.ai_cache import make_key, get_cached_answer, save_answer, clear_cache
-from agent.importer import DEFAULT_COLUMNS, next_test_id, parse_csv, plan_import
+from agent.importer import DEFAULT_COLUMNS, next_test_id, parse_file, plan_import
 from agent.cycles import list_cycles, load_cycle, new_cycle, save_cycle, summarize
 from agent.cycles import (
     CYCLE_ICONS, CYCLE_STATUSES, list_cycles, load_cycle, mark_result, new_cycle, save_cycle, summarize,
@@ -381,13 +381,14 @@ def add_test():
 
 @cli.command()
 @click.argument("file", type=click.Path(exists=True, dir_okay=False))
-def import_tests(file):
-    """Import test cases from a CSV file (one row per step). Ex: import-tests test_cases.csv"""
+@click.option("--sheet", default=None, help="Excel sheet to import (default: the first one)")
+def import_tests(file, sheet):
+    """Import test cases from a .csv or .xlsx file (one row per step). Ex: import-tests test_cases.xlsx"""
     columns = get_import_columns(load_config())
     file_name = os.path.basename(file)
 
     try:
-        parsed, problems = parse_csv(file, columns)
+        parsed, problems = parse_file(file, columns, sheet)
     except UnicodeDecodeError:
         click.echo("\n❌ Could not read the file. In Excel, save it as 'CSV UTF-8' and try again.\n")
         return

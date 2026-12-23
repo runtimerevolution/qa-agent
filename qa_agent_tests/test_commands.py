@@ -145,3 +145,20 @@ def test_import_tests_cancelled_changes_nothing(kb, runner):
     data = json.loads((kb / "test_cases.json").read_text(encoding="utf-8"))
 
     assert len(data["test_cases"]) == 2
+
+def test_import_tests_from_xlsx(kb, runner):
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.append(["ID", "Title", "Step Action", "Step Expected", "State"])
+    worksheet.append([None, "From Excel", "Open the page", "Page is shown", "Active"])
+    xlsx_path = kb / "import.xlsx"
+    workbook.save(xlsx_path)
+
+    result = runner.invoke(cli, ["import-tests", str(xlsx_path)], input="y\n")
+    data = json.loads((kb / "test_cases.json").read_text(encoding="utf-8"))
+
+    assert result.exit_code == 0
+    assert data["test_cases"][-1]["title"] == "From Excel"
+    assert data["test_cases"][-1]["id"] == "TC-003"
