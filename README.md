@@ -61,7 +61,7 @@ venv\Scripts\activate
 
 **3. Install the dependencies:**
 ```bash
-pip install click questionary
+pip install -r requirements.txt
 ```
 
 For the AI features, also install:
@@ -588,6 +588,8 @@ qa-agent/
 ├── config.example.json            ← configuration template
 ├── config.json                    ← your configuration (personal, not in Git)
 ├── pytest.ini                     ← pytest settings
+├── requirements.txt               ← libraries needed to use the QA Agent
+├── requirements-dev.txt           ← libraries needed to develop it and run its tests
 ├── .ai_cache.json                 ← your saved AI answers (personal, not in Git)
 └── venv/                          ← virtual environment (personal, not in Git)
 
@@ -610,6 +612,7 @@ qa-agent/
 - **Code and documentation in English.**
 - **Fill in the PR template**, including how to test the change.
 - **Run the tests** with `python -m pytest` before opening the PR, and test your change on the menu.
+- **New library?** Add it to `requirements.txt` (if the QA Agent needs it to run) or to `requirements-dev.txt` (if it is only needed for development or tests).
 
 ---
 
@@ -621,7 +624,13 @@ The QA Agent has automated tests that check the tool itself: that the filters fi
 
 They run automatically on every Pull Request, on Linux, Windows and macOS. The PR shows ✅ if they pass, or ❌ with the details if something is broken.
 
-To run them on your computer:
+To run them on your computer, install the development dependencies once:
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+And then run:
 
 ```bash
 python -m pytest
@@ -648,6 +657,8 @@ Add `-v` to see the name of each test.
 ---
 
 ## Changelog
+- **(2026-12-23)**
+  - Dependencies listed in `requirements.txt` and `requirements-dev.txt`
 - **(2026-12-16)**
   - Reports of test cycles, in HTML and Markdown: `cycle-report`, and **📄 Create a Report** in the menu
 - **(2026-12-14)**

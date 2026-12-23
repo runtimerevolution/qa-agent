@@ -1,0 +1,4 @@
+# Libraries needed to develop the QA Agent and run its tests.
+# Install with: pip install -r requirements-dev.txt
+-r requirements.txt
+pytest>=8.0

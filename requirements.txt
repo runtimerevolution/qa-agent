@@ -1,0 +1,4 @@
+# Libraries needed to use the QA Agent.
+# Install with: pip install -r requirements.txt
+click>=8.1
+questionary>=2.0
