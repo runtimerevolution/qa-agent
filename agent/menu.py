@@ -125,15 +125,24 @@ def test_cases_menu():
             wait_for_menu()
         
         elif choice == "📥 Import Test Cases":
-            print("\n💡 In Excel, use 'Save As' → 'CSV UTF-8'.")
+            print("\n💡 You can import an Excel file (.xlsx) directly, or a CSV file saved as 'CSV UTF-8'.")
             print("💡 You can drag the file into this window to write its path.\n")
 
-            path = questionary.path("CSV file to import:").ask()
+            path = questionary.path("File to import (.xlsx or .csv):").ask()
             if not path:
                 continue
 
             path = path.strip().strip("'\"").replace("\\ ", " ")
-            run_command(["import-tests", os.path.abspath(path)])
+            command = ["import-tests", os.path.abspath(path)]
+
+            if path.lower().endswith(".xlsx"):
+                sheet = questionary.text("Sheet name (leave blank for the first one):").ask()
+                if sheet is None:
+                    continue
+                if sheet.strip():
+                    command += ["--sheet", sheet.strip()]
+
+            run_command(command)
             wait_for_menu()
         
         elif "Generate Test Case with AI" in choice:

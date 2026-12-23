@@ -211,7 +211,7 @@ python -m agent.cli --help
 | `search` | Searches test cases (see options below) |
 | `stats` | Shows statistics by state |
 | `export-tests-history` | Exports the test cases list to `knowledge_base/test_cases_history.md` |
-| `import-tests file.csv` | Imports test cases from a CSV file (see below) |
+| `import-tests file.xlsx` | Imports test cases from an Excel (`.xlsx`) or CSV file (see below) |
 
 Available states: `Active` `Passed` `Failed` `Blocked` `In Progress`
 
@@ -227,15 +227,19 @@ python -m agent.cli run-tests --id TC-001 --id TC-003  # run specific test cases
 
 If your test cases are in Excel, Google Sheets or Azure DevOps, you can import them instead of writing them again.
 
-1. Export the spreadsheet as **CSV UTF-8**. In Excel: **File → Save As → CSV UTF-8**.
+1. Use your spreadsheet as it is, saved as **Excel (`.xlsx`)**. A **CSV** file also works: in Excel, use **File → Save As → CSV UTF-8**.
 2. Run the import:
    ```bash
-   python -m agent.cli import-tests test_cases.csv
+   python -m agent.cli import-tests test_cases.xlsx
+   ```
+   If the test cases are not in the first sheet, choose it with `--sheet`:
+   ```bash
+   python -m agent.cli import-tests test_cases.xlsx --sheet "Regression"
    ```
    Or in the menu: **📋 Test Cases → 📥 Import Test Cases**.
 3. Check the preview and confirm.
 
-The file needs **one row per step**, like the Azure DevOps export. The first row of each test case has its title; the next rows, without a title, are more steps of the same test case:
+The spreadsheet needs **one row per step**, like the Azure DevOps export. The first row of each test case has its title; the next rows, without a title, are more steps of the same test case:
 
 | ID | Title | Step Action | Step Expected | Area Path | Assigned To | State |
 |----|-------|-------------|---------------|-----------|-------------|-------|
@@ -251,12 +255,12 @@ If your columns have different names, set them in `config.json` (see [Configurat
 
 **Technical notes**
 
-- The import lives in `agent/importer.py`: `parse_csv()` reads the file and `plan_import()` decides what to import. Neither changes any file, so both are easy to test.
-- The column separator (`,` or `;`) is detected automatically, so files from Excel in Portuguese work too.
-- The file is read as `utf-8-sig`, which ignores the invisible mark (BOM) that Excel adds to CSV UTF-8 files.
+- The import lives in `agent/importer.py`. Each file type has its own reader (`read_csv_rows()` and `read_xlsx_rows()`), and both return the column names and the rows in the same shape. `parse_rows()` then turns the rows into test cases, so the rules are the same for both formats. `parse_file()` chooses the reader from the file extension.
+- `plan_import()` decides what to import. None of these functions changes any file, so they are easy to test.
+- Excel files are read with `openpyxl` (listed in `requirements.txt`), in read-only mode. Cells with formulas give their result, numbers become text, and empty cells become empty text. Old `.xls` files are not supported: save them as `.xlsx`.
+- For CSV files, the column separator (`,` or `;`) is detected automatically, so files from Excel in Portuguese work too. They are read as `utf-8-sig`, which ignores the invisible mark (BOM) that Excel adds to CSV UTF-8 files.
 - New IDs are given only after the whole file is read, so a row without ID never takes an ID used further down in the same file.
 - Each imported test case is recorded in the history, with the name of the file it came from.
-
 ### 🗺️ Roadmap
 
 | Command | What it does |
@@ -559,7 +563,7 @@ qa-agent/
 │   ├── menu.py                    ← interactive menu
 │   ├── doctor.py                  ← installation checks
 │   ├── ai_cache.py                ← saved AI answers
-│   ├── importer.py                ← reads test cases from CSV files
+│   ├── importer.py                ← reads test cases from Excel and CSV files
 │   ├── cycles.py                  ← test cycles and their results
 │   └── reports.py                 ← reports of test cycles (HTML and Markdown)
 ├── knowledge_base/
@@ -579,7 +583,7 @@ qa-agent/
 │   ├── conftest.py                ← shared setup (temporary Knowledge Base)
 │   ├── test_filters.py            ← tests for the test case filters
 │   ├── test_commands.py           ← tests for the CLI commands
-│   ├── test_importer.py           ← tests for the CSV import
+│   ├── test_importer.py           ← tests for the Excel and CSV import
 │   ├── test_cycles.py             ← tests for the test cycles
 │   ├── test_reports.py            ← tests for the cycle reports
 │   └── test_smoke.py              ← checks that the CLI, every command and the menu start
@@ -657,6 +661,8 @@ Add `-v` to see the name of each test.
 ---
 
 ## Changelog
+- **(2026-12-23)**
+  - Import test cases directly from Excel (`.xlsx`) files, with `--sheet` to choose the sheet
 - **(2026-12-23)**
   - Dependencies listed in `requirements.txt` and `requirements-dev.txt`
 - **(2026-12-16)**
